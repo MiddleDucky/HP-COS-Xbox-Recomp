@@ -1,0 +1,24 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Harry Potter and the Chamber of Secrets",
+  "system": "Xbox",
+  "type": "recomp",
+  "original": [
+    { "region": "Europe", "revision": "2", "sha1": "e639f33f47c56bef32592faf11520006129471e4" },
+    { "region": "USA", "revision": "1", "sha1": "dd881f2c786464046f705bbe21f222e847d970ce" }
+  ],
+  "project": "HP: Chamber of Secrets Xbox Recomp",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "xboxrecomp",
+  "approach": "Static recompilation of the XBE to C, Direct3D 8 on a Direct3D 12 renderer, native kernel, sound and input",
+  "maintainers": [{ "name": "MiddleDucky", "link": "https://github.com/MiddleDucky" }],
+  "links": [
+    { "label": "Releases", "url": "https://github.com/MiddleDucky/HP-COS-Xbox-Recomp/releases" },
+    { "label": "Issues", "url": "https://github.com/MiddleDucky/HP-COS-Xbox-Recomp/issues" }
+  ],
+  "help": ["Play-testing and bug reports"],
+  "tags": ["harry-potter", "ea", "pal", "ntsc"],
+  "notes": "Plays start to finish from the PAL or NTSC disc. Up to 4K with MSAA/SMAA, true 16:9, windowed/borderless/fullscreen, keyboard and mouse, controller remapping, colour-blind filters. No game content included: the build regenerates the code from your own default.xbe.",
+  "x-title-id": "4541000E"
+}
