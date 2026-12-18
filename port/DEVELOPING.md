@@ -118,7 +118,7 @@ VERSION=0.1.0 bash port/tools/package_release.sh
 ```
 
 which builds with `HPCOS_RELEASE=ON`, checks the security flags (ASLR, DEP, stack protector) and that every DLL the
-exes import comes with Windows, and writes `port/dist/hpcos-<date>/` and `port/dist/hpcos_v<VERSION>_windows_x64.zip`.
+exes import comes with Windows, and writes `port/dist/hpcos-<date>/` and `port/dist/hpcos_v<VERSION>_windows.zip`.
 `res/base_shaders.bin` and `res/base_pipelines.bin` (a Windows play-through's `shadercache\shaders.bin` and
 `pipelines_list.bin`) ship as `shadercache\base_*.bin`: a player's first visit to an area then needs no shader
 compiler, and the pipelines are made ahead at the first start. Refresh them when shader generation changes.
