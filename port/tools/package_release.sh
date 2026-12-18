@@ -8,8 +8,9 @@
 #   bin\shadercache\base_shaders.bin      shaders compiled ahead (read only; the player's own go in shaders.bin)
 #   bin\shadercache\base_pipelines.bin    the pipelines a play-through used, made ahead at the first start
 #   README.txt, CHANGES.txt           for players
+#   recomplauncher.json               for RecompLauncher (Easy Setup, settings, saves)
 #   licenses\                         the port's, the toolkit's and the third-party licences
-# VERSION=0.1.0 tools/package_release.sh also writes dist/hpcos_v<VERSION>_windows.zip (the folder's contents at
+# VERSION=0.1.0 tools/package_release.sh also writes dist/hpcos_v<VERSION>_windows_x64.zip (the folder's contents at
 # its top). Players put their game\ folder beside the launcher; saves\ is made there on first run, and bin\hpcos.toml,
 # bin\logs\ and the rest of bin\shadercache\ in bin\. All the program is in bin\ but the launcher. Symbols stay in
 # the DLLs so crash reports name guest functions.
@@ -36,6 +37,8 @@ cp -f build-release/bin/hpcos.exe build-release/bin/hpcos_ntsc.dll "$dist/bin/"
 cp -f build-release/bin/amd_fidelityfx_dx12.dll build-release/bin/amd_fidelityfx_loader_dx12.dll \
       build-release/bin/amd_fidelityfx_framegeneration_dx12.dll "$dist/bin/"
 cp -f README.txt "$dist/"
+# RecompLauncher reads it from the top of the zip: Easy Setup, settings, saves and logs
+cp -f recomplauncher.json "$dist/"
 cp -f CHANGES.md "$dist/CHANGES.txt"
 # licences: the port's own (MIT), the toolkit's (MIT) and its attribution, the LGPL code from xemu linked into
 # the game DLLs (src/apu, src/nv2a/nv2a_regs.h; the LGPL needs its text with every binary, README.txt points to the
@@ -83,7 +86,7 @@ done
 ls -la "$dist"
 
 if [ -n "${VERSION:-}" ]; then
-    zip="$port/dist/hpcos_v${VERSION}_windows.zip"
+    zip="$port/dist/hpcos_v${VERSION}_windows_x64.zip"  # the system and processor in the name, for launchers
     rm -f "$zip"
     python3 - "$dist" "$zip" <<'PY'
 import os, sys, zipfile
