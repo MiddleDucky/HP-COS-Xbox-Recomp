@@ -266,12 +266,12 @@ void Run() {
 void Open(ID3D12Device* dev, uint64_t root) {
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    auto dir = app::ExeDir() / "shadercache";
+    auto dir = app::ShaderCacheDir(), base = app::ExeDir() / "shadercache";  // the same folder without a data folder
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     L().root = root;
     OpenShaders(dir / "shaders.bin");
-    OpenBase(dir / "base_shaders.bin");
+    OpenBase(base / "base_shaders.bin");
     // per executable: offline and versus write theirs whole
     OpenLibrary(dev, dir / (std::filesystem::path(exe).stem().wstring() + L"_pipelines.bin"));
 }
@@ -372,7 +372,7 @@ void OpenPipelineList(size_t record) {
     List& l = PL();
     std::lock_guard lock(l.lock);
     l.record = record;
-    auto dir = app::ExeDir() / "shadercache";
+    auto dir = app::ShaderCacheDir(), base = app::ExeDir() / "shadercache";
     HANDLE h = CreateFileW((dir / "pipelines_list.bin").c_str(), GENERIC_READ | GENERIC_WRITE,
                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h != INVALID_HANDLE_VALUE) {
@@ -387,7 +387,7 @@ void OpenPipelineList(size_t record) {
         l.file = h;
     }
     size_t own = l.records.size();
-    HANDLE b = CreateFileW((dir / "base_pipelines.bin").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+    HANDLE b = CreateFileW((base / "base_pipelines.bin").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
     if (b != INVALID_HANDLE_VALUE) {
         ReadList(b, l);

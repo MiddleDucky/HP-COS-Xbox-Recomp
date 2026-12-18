@@ -281,7 +281,7 @@ State& St() {
     return st;
 }
 
-std::filesystem::path FilePath() { return ExeDir() / "hpcos.toml"; }
+std::filesystem::path FilePath() { return DataDir() / "hpcos.toml"; }
 
 // false when there is no file
 bool ReadFile(Settings& s) {
@@ -501,6 +501,25 @@ std::filesystem::path ExeDir() {
     wchar_t buf[MAX_PATH];
     DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
     return std::filesystem::path(std::wstring(buf, n)).parent_path();
+}
+
+namespace {
+// HPCOS_DATA_DIR, "" when it is not set
+std::wstring DataEnv() {
+    wchar_t buf[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"HPCOS_DATA_DIR", buf, MAX_PATH);
+    return n && n < MAX_PATH ? std::wstring(buf, n) : std::wstring();
+}
+}  // namespace
+
+std::filesystem::path DataDir() {
+    std::wstring d = DataEnv();
+    return d.empty() ? ExeDir() : std::filesystem::path(d);
+}
+
+std::filesystem::path ShaderCacheDir() {
+    std::wstring d = DataEnv();
+    return d.empty() ? ExeDir() / "shadercache" : std::filesystem::path(d) / "cache" / "shadercache";
 }
 
 std::recursive_mutex& UiLock() {

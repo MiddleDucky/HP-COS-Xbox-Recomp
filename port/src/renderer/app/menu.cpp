@@ -286,7 +286,9 @@ void DrawDebug(Settings& s) {
         char dir[MAX_PATH];
         DWORD n = GetModuleFileNameA(nullptr, dir, sizeof dir);
         char* slash = n ? std::strrchr(dir, '\\') : nullptr;
-        if (slash) {
+        if (GetEnvironmentVariableW(L"HPCOS_DATA_DIR", nullptr, 0)) {  // hpcos_launcher.exe --data: the data folder's
+            ShellExecuteW(nullptr, L"open", (DataDir() / "logs" / "runs").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        } else if (slash) {
             std::snprintf(slash + 1, size_t(dir + sizeof dir - slash - 1), "logs\\runs");
             if (GetFileAttributesA(dir) == INVALID_FILE_ATTRIBUTES) *slash = 0;  // started without the launcher
             ShellExecuteA(nullptr, "open", dir, nullptr, nullptr, SW_SHOWNORMAL);
