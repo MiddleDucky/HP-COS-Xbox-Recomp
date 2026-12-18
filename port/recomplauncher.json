@@ -29,7 +29,7 @@
     "done": ["{data}/game_ready.txt"],
     "keeps_copy": true
   },
-  "saves": ["{data}/saves", "{data}/hpcos.toml"],
+  "saves": ["{data}/saves"],
   "folders": {
     "game": [{ "path": "{data}/game" }],
     "logs": [{ "path": "{data}/logs/runs" }]
