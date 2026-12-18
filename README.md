@@ -1,5 +1,7 @@
 # Harry Potter and the Chamber of Secrets (PAL/NTSC) — Xbox PC Recomp
 
+<a href="https://recomplauncher.com/game/hp-cos-xbox-recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A native Windows port of the original Xbox game *Harry Potter and the Chamber of Secrets* (2002), made by
 **static recompilation**: the game's x86 code is translated to C and compiled for Windows, with the Xbox kernel,
 Direct3D 8, DirectSound and input replaced by native code. No emulator.
