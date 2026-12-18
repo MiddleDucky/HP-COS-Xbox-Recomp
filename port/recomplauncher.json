@@ -1,0 +1,186 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Harry Potter and the Chamber of Secrets",
+  "repo": "MiddleDucky/HP-COS-Xbox-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Xbox disc of Harry Potter and the Chamber of Secrets: its disc image (.iso or .xiso) or the folder with its files (default.xbe). The USA (NTSC-US) and Europe (PAL) releases play.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ],
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" },
+      "dumps": [
+        { "name": "USA (Platinum Family Hits)", "size": 7825162240, "crc32": "8946dfc7" },
+        { "name": "Europe", "size": 7825162240, "crc32": "9ccd6b8f" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["hpcos_launcher.exe"],
+    "args": ["--data={data}"]
+  },
+  "prepare": {
+    "program": ["hpcos_launcher.exe"],
+    "args": ["--prepare", "--game={input:game}", "--data={data}"],
+    "label": "Unpacking and checking the game files",
+    "done": ["{data}/game_ready.txt"],
+    "keeps_copy": true
+  },
+  "saves": ["{data}/saves", "{data}/hpcos.toml"],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "logs": [{ "path": "{data}/logs/runs" }]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{data}/hpcos.toml" }]
+    }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d12": "11_0" } }
+  },
+  "settings": [
+    {
+      "id": "display_mode", "label": "Display", "group": "Display",
+      "help": "Borderless covers the monitor; Fullscreen switches the monitor to the game's size.",
+      "choices": [
+        { "label": "Windowed", "set": { "display_mode": "'windowed'" } },
+        { "label": "Borderless", "set": { "display_mode": "'borderless'" } },
+        { "label": "Fullscreen", "set": { "display_mode": "'fullscreen'" } }
+      ],
+      "defaults": { "display_mode": "'windowed'" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Display",
+      "help": "16:9 widens the game's camera; 4:3 is the console's picture with black bars.",
+      "choices": [
+        { "label": "4:3", "set": { "aspect": "'4:3'" } },
+        { "label": "16:9", "set": { "aspect": "'16:9'" } },
+        { "label": "Stretch", "set": { "aspect": "'stretch'" } }
+      ],
+      "defaults": { "aspect": "'4:3'" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "internal_height", "label": "Internal Resolution", "group": "Graphics",
+      "help": "The lines the 3D is drawn at. 480 is the Xbox's own; Window follows the window's size.",
+      "choices": [
+        { "label": "Window", "set": { "internal_height": "0" } },
+        { "label": "480 (Xbox)", "set": { "internal_height": "480" } },
+        { "label": "960 (2x)", "set": { "internal_height": "960" } },
+        { "label": "1440 (3x)", "set": { "internal_height": "1440" } },
+        { "label": "2160 (4.5x)", "set": { "internal_height": "2160" } }
+      ],
+      "defaults": { "internal_height": "0" }
+    },
+    {
+      "id": "msaa", "label": "MSAA", "group": "Graphics",
+      "help": "Multisample anti-aliasing: smoother edges, costs more with more samples.",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "0" } },
+        { "label": "2x", "set": { "msaa": "2" } },
+        { "label": "4x", "set": { "msaa": "4" } },
+        { "label": "8x", "set": { "msaa": "8" } }
+      ],
+      "defaults": { "msaa": "0" }
+    },
+    {
+      "id": "smaa", "label": "SMAA", "group": "Graphics",
+      "help": "Anti-aliasing over the finished picture; works together with MSAA.",
+      "choices": [
+        { "label": "Off", "set": { "smaa": "false" } },
+        { "label": "On", "set": { "smaa": "true" } }
+      ],
+      "defaults": { "smaa": "false" }
+    },
+    {
+      "id": "aniso", "label": "Anisotropic Filtering", "group": "Graphics",
+      "help": "Sharper textures on surfaces seen at an angle.",
+      "choices": [
+        { "label": "Game's", "set": { "anisotropic_filtering": "0" } },
+        { "label": "2x", "set": { "anisotropic_filtering": "2" } },
+        { "label": "4x", "set": { "anisotropic_filtering": "4" } },
+        { "label": "8x", "set": { "anisotropic_filtering": "8" } },
+        { "label": "16x", "set": { "anisotropic_filtering": "16" } }
+      ],
+      "defaults": { "anisotropic_filtering": "0" }
+    },
+    {
+      "id": "per_pixel_lighting", "label": "Per-Pixel Lighting", "group": "Graphics",
+      "help": "Lights such as Lumos light the floor around them smoothly. Off lights each triangle's corners, as the console did.",
+      "choices": [
+        { "label": "On", "set": { "per_pixel_lighting": "true" } },
+        { "label": "Off", "set": { "per_pixel_lighting": "false" } }
+      ],
+      "defaults": { "per_pixel_lighting": "true" }
+    },
+    {
+      "id": "fsr", "label": "FSR Frame Generation", "group": "Graphics",
+      "help": "AMD FSR 3.1 adds a generated frame between each two of the game's (about 120 a second). Takes effect at the next start.",
+      "choices": [
+        { "label": "Off", "set": { "fsr_frame_generation": "false" } },
+        { "label": "On", "set": { "fsr_frame_generation": "true" } }
+      ],
+      "defaults": { "fsr_frame_generation": "false" }
+    },
+    {
+      "id": "fov", "label": "Field of View", "group": "Graphics",
+      "help": "The camera's view as a percentage of the game's.",
+      "slider": { "key": "fov", "min": 80, "max": 130, "step": 5, "format": "%.0f" },
+      "defaults": { "fov": "100" }
+    },
+    {
+      "id": "colorblind", "label": "Colour-Blind Filter", "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "colorblind": "'off'" } },
+        { "label": "Protanopia", "set": { "colorblind": "'protanopia'" } },
+        { "label": "Deuteranopia", "set": { "colorblind": "'deuteranopia'" } },
+        { "label": "Tritanopia", "set": { "colorblind": "'tritanopia'" } }
+      ],
+      "defaults": { "colorblind": "'off'" }
+    },
+    {
+      "id": "language", "label": "Language", "group": "Game",
+      "help": "The language the game starts in.",
+      "choices": [
+        { "label": "English (US)", "set": { "language": "'english'" } },
+        { "label": "English (UK)", "set": { "language": "'english_uk'" } },
+        { "label": "French", "set": { "language": "'french'" } },
+        { "label": "German", "set": { "language": "'german'" } },
+        { "label": "Spanish", "set": { "language": "'spanish'" } },
+        { "label": "Italian", "set": { "language": "'italian'" } }
+      ],
+      "defaults": { "language": "'english'" }
+    },
+    {
+      "id": "skip_intro", "label": "Skip Logos", "group": "Game",
+      "help": "Skips the Warner Bros. and EA logo movies at start.",
+      "choices": [
+        { "label": "Off", "set": { "skip_intro": "false" } },
+        { "label": "On", "set": { "skip_intro": "true" } }
+      ],
+      "defaults": { "skip_intro": "false" }
+    },
+    {
+      "id": "speakers", "label": "Speakers", "group": "Sound",
+      "help": "5.1 sends each of the console's channels to its own speaker. Takes effect at the next start.",
+      "choices": [
+        { "label": "Stereo", "set": { "speakers": "2" } },
+        { "label": "5.1 Surround", "set": { "speakers": "6" } }
+      ],
+      "defaults": { "speakers": "2" }
+    }
+  ]
+}

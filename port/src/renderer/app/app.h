@@ -124,6 +124,12 @@ void SetBootAspect(AspectMode a);  // xboxrecomp: the start menu's choice, befor
 inline float Narrow() { return 4.0f / 3.0f / Aspect(); }
 inline bool Widescreen() { return Aspect() > 1.34f; }
 std::filesystem::path ExeDir();
+// xboxrecomp: where the game writes hpcos.toml and the rest: the folder hpcos_launcher.exe --data gives
+// (HPCOS_DATA_DIR, RecompLauncher), otherwise ExeDir()
+std::filesystem::path DataDir();
+// shadercache\ for what this PC makes: ExeDir()'s, or under a data folder its cache\shadercache (the release's
+// base_*.bin are read from ExeDir()'s either way)
+std::filesystem::path ShaderCacheDir();
 
 // options panel (menu.cpp), drawn by the renderer each frame with the lock held
 std::recursive_mutex& UiLock();

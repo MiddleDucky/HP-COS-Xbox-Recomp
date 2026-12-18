@@ -1156,7 +1156,20 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
-        xbox_path_init(YOUR_GAME_DIR, NULL);
+        /* hpcos_launcher.exe --data (RecompLauncher): the console's hard disk images and cache partitions
+         * (kernel_path.c's save_dir, otherwise %LOCALAPPDATA%\xboxrecomp) in the data folder's cache\xbox, so
+         * nothing is written outside it; the saves follow the working folder (saves\) either way */
+        WCHAR data[MAX_PATH];
+        char xbox_dir[3 * MAX_PATH + 16];
+        DWORD n = GetEnvironmentVariableW(L"HPCOS_DATA_DIR", data, MAX_PATH);
+        int have = n && n < MAX_PATH &&
+                   WideCharToMultiByte(CP_UTF8, 0, data, -1, xbox_dir, 3 * MAX_PATH, NULL, NULL) > 0;
+        if (have) {
+            size_t len = strlen(xbox_dir);
+            snprintf(xbox_dir + len, sizeof xbox_dir - len, "%scache\\xbox",
+                     len && (xbox_dir[len - 1] == '\\' || xbox_dir[len - 1] == '/') ? "" : "\\");
+        }
+        xbox_path_init(YOUR_GAME_DIR, have ? xbox_dir : NULL);
     }
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */

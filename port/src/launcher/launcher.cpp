@@ -8,11 +8,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <d3d11.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -151,6 +153,14 @@ std::wstring ExeDir() {
 // hpcos.toml, shadercache\, logs\ and the file check's game_check.txt. game\, saves\ and licenses\ stay up here
 std::wstring BinDir() { return ExeDir() + L"bin\\"; }
 
+// RecompLauncher (recomplauncher.json) starts this with --data=<its data folder for the game>: the game files (game\),
+// saves\, hpcos.toml, logs\, the shader cache and the file check's game_check.txt go there instead of beside this
+// launcher and in bin\, and the game is started in it (HPCOS_DATA_DIR tells it). "" without --data: everything where
+// it always was
+std::wstring g_data;  // with a trailing backslash
+std::wstring RootDir() { return g_data.empty() ? ExeDir() : g_data; }   // holds game\ and saves\: the game's working folder
+std::wstring StateDir() { return g_data.empty() ? BinDir() : g_data; }  // hpcos.toml, logs\, game_check.txt
+
 // a folder from before bin\ (everything beside the launcher): its settings, shader cache and file check moved in once,
 // so an update keeps them and does not read the whole disc again. Something already in bin\ is left as it is
 void MoveIntoBin() {
@@ -224,7 +234,7 @@ void SetValue(const std::string& key, const std::string& v) {
     g_lines.push_back(key + " = " + v);
 }
 
-std::string TomlPath() { return Narrow(BinDir()) + "hpcos.toml"; }
+std::string TomlPath() { return Narrow(StateDir()) + "hpcos.toml"; }
 
 Settings Load() {
     Settings s;
@@ -455,7 +465,7 @@ std::string FilesLogLine();
 int g_edition = GAME_EDITION_NONE;
 
 void DetectEdition() {
-    g_edition = gamefiles_DetectEdition((ExeDir() + L"game").c_str());
+    g_edition = gamefiles_DetectEdition((RootDir() + L"game").c_str());
     gamefiles_SetEdition(g_edition);
 }
 bool Pal() { return g_edition == GAME_EDITION_PAL; }
@@ -487,8 +497,10 @@ bool StartGame() {
         if (!GetEnvironmentVariableW(k, nullptr, 0)) SetEnvironmentVariableW(k, v);
     // the game refuses to start without it (single_instance.h)
     SetEnvironmentVariableW(HPCOS_LAUNCHER_ENV, L"1");
+    // --data: the game keeps its settings and shader cache there too (renderer/app/app.cpp, main.c)
+    SetEnvironmentVariableW(L"HPCOS_DATA_DIR", g_data.empty() ? nullptr : g_data.c_str());
     DetectEdition();
-    std::wstring dir = ExeDir(), exe = BinDir() + GameExe();
+    std::wstring dir = RootDir(), exe = BinDir() + GameExe();
     std::wstring cmd = L"\"" + exe + L"\"";
     // the game's console output (its [CRASH] reports among it) to logs\runs\hpcos_run_<date_time>.log: a windowed
     // launcher has no console to hand down. One file per run, kept; the kernel's log beside it under the same time
@@ -498,13 +510,14 @@ bool StartGame() {
     wchar_t stamp[32];
     swprintf(stamp, 32, L"%04u%02u%02u_%02u%02u%02u", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
              now.wSecond);
-    // in bin\\logs\\runs, named from this folder (the game's working folder)
-    CreateDirectoryW(BinDir().c_str(), nullptr);
-    CreateDirectoryW((BinDir() + L"logs").c_str(), nullptr);
-    CreateDirectoryW((BinDir() + L"logs\\runs").c_str(), nullptr);
-    PruneLogs(BinDir() + L"logs\\runs\\");
-    std::wstring run_log = L"bin\\logs\\runs\\hpcos_run_" + std::wstring(stamp) + L".log";
-    std::wstring kernel_log = L"bin\\logs\\runs\\xbox_kernel_" + std::wstring(stamp) + L".log";
+    // in bin\\logs\\runs (with --data, its logs\\runs), named from this folder (the game's working folder)
+    CreateDirectoryW(StateDir().c_str(), nullptr);
+    CreateDirectoryW((StateDir() + L"logs").c_str(), nullptr);
+    CreateDirectoryW((StateDir() + L"logs\\runs").c_str(), nullptr);
+    PruneLogs(StateDir() + L"logs\\runs\\");
+    std::wstring runs = g_data.empty() ? L"bin\\logs\\runs\\" : L"logs\\runs\\";
+    std::wstring run_log = runs + L"hpcos_run_" + std::wstring(stamp) + L".log";
+    std::wstring kernel_log = runs + L"xbox_kernel_" + std::wstring(stamp) + L".log";
     SetEnvironmentVariableW(L"HPCOS_RUN_LOG", run_log.c_str());
     SetEnvironmentVariableW(L"XBOX_KERNEL_LOG", kernel_log.c_str());
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -550,7 +563,7 @@ DWORD WINAPI UnpackThread(void*) {
 
 bool StartUnpack() {
     WCHAR image[MAX_PATH];
-    g_unpack.dir = ExeDir() + L"game";
+    g_unpack.dir = RootDir() + L"game";
     if (!xiso_Find(g_unpack.dir.c_str(), image)) return false;
     g_unpack.image = image;
     g_unpack.name = Narrow(g_unpack.image.substr(g_unpack.image.find_last_of(L"\\/") + 1));
@@ -604,8 +617,8 @@ struct Check {
 };
 Check g_check;
 
-std::wstring GameDir() { return ExeDir() + L"game"; }
-std::wstring StampPath() { return BinDir() + L"game_check.txt"; }
+std::wstring GameDir() { return RootDir() + L"game"; }
+std::wstring StampPath() { return StateDir() + L"game_check.txt"; }
 
 std::string Today() {
     SYSTEMTIME t;
@@ -1094,16 +1107,281 @@ bool DrawPage(Settings& s, std::string& error, FilesAction& files) {
     return play;
 }
 
+// ── --prepare: the game folder set up without a window ─────────────────────────────────────────────────────────────
+// RecompLauncher's setup step (recomplauncher.json): hpcos_launcher.exe --prepare --game=<disc image or game folder>
+// [--data=<folder>] unpacks the image (or copies the folder) into game\, checks every file against the disc's as the
+// page does, and prints "progress <0-1> <text>" lines on its standard output; the reason last when it fails, and
+// "wrong-input game <reason>" when the copy it was given is not one the port plays. Without --game it only checks
+// that game\ is still set up. Nothing is asked and no window opens.
+
+// one line on standard output (a pipe from the setup screen; nothing when there is none), UTF-8
+void Say(const char* fmt, ...) {
+    char line[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = std::vsnprintf(line, sizeof line - 1, fmt, ap);
+    va_end(ap);
+    n = std::clamp(n, 0, int(sizeof line) - 2);
+    line[n++] = '\n';
+    DWORD put = 0;
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out && out != INVALID_HANDLE_VALUE) WriteFile(out, line, DWORD(n), &put, nullptr);
+}
+
+// a worker thread waited for, its share of the setup's progress (from..to) printed every half second
+void Follow(HANDLE thread, const volatile LONG64* done, const LONG64* total, double from, double to, const char* what) {
+    while (WaitForSingleObject(thread, 500) == WAIT_TIMEOUT) {
+        double d = double(*done), t = double(*total);
+        Say("progress %.3f %s (%.2f of %.2f GB)", from + (t > 0 ? std::min(d / t, 1.0) : 0.0) * (to - from), what,
+            d / 1e9, t / 1e9);
+    }
+    CloseHandle(thread);
+}
+
+// a game folder copied into game\: every file, default.xbe last under a stand-in name (as xiso.c does)
+struct CopyJob {
+    volatile LONG64 done = 0;
+    LONG64 total = 0;
+    std::wstring from, to, error;
+    bool ok = false;
+};
+CopyJob g_copy;
+
+bool CopyTree(const std::wstring& from, const std::wstring& to, bool count, bool top) {
+    if (!count && !CreateDirectoryW(to.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        g_copy.error = L"Could not create the folder " + to;
+        return false;
+    }
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((from + L"\\*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return true;
+    bool ok = true;
+    do {
+        std::wstring n = fd.cFileName;
+        if (n == L"." || n == L"..") continue;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            ok = CopyTree(from + L"\\" + n, to + L"\\" + n, count, false);
+        } else if (top && !_wcsicmp(n.c_str(), L"default.xbe")) {
+            continue;  // last, below
+        } else if (count) {
+            g_copy.total += LONG64(fd.nFileSizeHigh) << 32 | fd.nFileSizeLow;
+        } else if (CopyFileW((from + L"\\" + n).c_str(), (to + L"\\" + n).c_str(), FALSE)) {
+            InterlockedAdd64(&g_copy.done, LONG64(fd.nFileSizeHigh) << 32 | fd.nFileSizeLow);
+        } else {
+            g_copy.error = L"Could not copy " + from + L"\\" + n;
+            ok = false;
+        }
+    } while (ok && FindNextFileW(f, &fd));
+    FindClose(f);
+    return ok;
+}
+
+DWORD WINAPI CopyThread(void*) {
+    std::wstring xbe = g_copy.to + L"\\default.xbe", part = xbe + L".part";
+    g_copy.ok = CopyTree(g_copy.from, g_copy.to, false, true);
+    if (g_copy.ok) {
+        DeleteFileW(part.c_str());
+        g_copy.ok = CopyFileW((g_copy.from + L"\\default.xbe").c_str(), part.c_str(), FALSE) &&
+                    MoveFileExW(part.c_str(), xbe.c_str(), MOVEFILE_REPLACE_EXISTING);
+        if (!g_copy.ok) g_copy.error = L"Could not copy " + g_copy.from + L"\\default.xbe";
+    }
+    return 0;
+}
+
+bool IsFile(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// the copy into game\: 0 when it is there, otherwise the exit code (the reason printed)
+int Bring(const std::wstring& source) {
+    DWORD attr = GetFileAttributesW(source.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) {
+        Say("wrong-input game That file or folder is not there any more. Choose your copy of the game again.");
+        return 2;
+    }
+    std::wstring game = GameDir();
+    CreateDirectoryW(game.c_str(), nullptr);
+    if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+        int ed = gamefiles_DetectEdition(source.c_str());
+        if (ed != GAME_EDITION_NTSC && ed != GAME_EDITION_PAL) {
+            Say("wrong-input game %s", ed == GAME_EDITION_NONE
+                    ? "That folder has no default.xbe. Choose the folder with the disc's files, or the disc image."
+                    : "That folder holds another edition of the game. The NTSC-US (USA) and PAL (Europe) ones play.");
+            return 2;
+        }
+        g_copy = CopyJob{};
+        g_copy.from = source;
+        g_copy.to = game;
+        CopyTree(source, game, true, true);
+        HANDLE t = CreateThread(nullptr, 0, CopyThread, nullptr, 0, nullptr);
+        if (!t) return 1;
+        Follow(t, &g_copy.done, &g_copy.total, 0.0, 0.8, "Copying the game files");
+        if (!g_copy.ok) {
+            Say("%s", Narrow(g_copy.error).c_str());
+            return 1;
+        }
+    } else {
+        g_unpack = Unpack{};
+        g_unpack.image = source;
+        g_unpack.dir = game;
+        HANDLE t = CreateThread(nullptr, 0, UnpackThread, nullptr, 0, nullptr);
+        if (!t) return 1;
+        Follow(t, &g_unpack.p.done, &g_unpack.p.total, 0.0, 0.8, "Unpacking the game files");
+        if (!g_unpack.ok) {
+            std::string why = Narrow(g_unpack.p.error);
+            bool wrong = why.rfind("Not a readable", 0) == 0 || why.rfind("The disc image has no", 0) == 0;
+            if (wrong) Say("wrong-input game That is not an Xbox disc image of the game (.iso or .xiso).");
+            else Say("%s", why.c_str());
+            return wrong ? 2 : 1;
+        }
+    }
+    DetectEdition();
+    if (g_edition != GAME_EDITION_NTSC && g_edition != GAME_EDITION_PAL) {
+        Say("wrong-input game That is another game or another edition. The NTSC-US (USA) and PAL (Europe) releases of "
+            "Harry Potter and the Chamber of Secrets play.");
+        return 2;
+    }
+    return 0;
+}
+
+// every file read against the disc's list (from..1 of the bar), the result kept in game_check.txt as the page does
+bool CheckAll(double from) {
+    if (!StartCheck(true)) return false;
+    Follow(g_check.thread, &g_check.c.done, &g_check.c.total, from, 1.0, "Checking the game files");
+    g_check.thread = nullptr;
+    FinishCheck();
+    return g_check.finished && FilesWhole();
+}
+
+int Prepare(const std::wstring& copy) {
+    if (hpcos_GameRunning()) {
+        Say("The game is running. Close it, then set it up again.");
+        return 1;
+    }
+    std::wstring state = StateDir(), game = GameDir();
+    CreateDirectoryW(RootDir().c_str(), nullptr);
+    CreateDirectoryW(state.c_str(), nullptr);
+    // one setup at a time. The file is open only while this process runs, so the system lets go of it however a run
+    // ends (cancelled, killed): a run cut short leaves nothing that stops the next, which carries on where it stopped
+    // (xiso.c keeps the files already whole) and checks everything again
+    HANDLE lock = CreateFileW((state + L"prepare.lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (lock == INVALID_HANDLE_VALUE) {
+        Say("Another setup of the game is running. Wait for it to finish, then try again.");
+        return 1;
+    }
+    // game_ready.txt: the copy game\ was last set up from, written once the setup finished
+    std::wstring ready = state + L"game_ready.txt", source;
+    if (!copy.empty()) {
+        wchar_t full[MAX_PATH];
+        DWORD n = GetFullPathNameW(copy.c_str(), MAX_PATH, full, nullptr);
+        source = n && n < MAX_PATH ? std::wstring(full, n) : copy;
+        while (source.size() > 3 && (source.back() == L'\\' || source.back() == L'/')) source.pop_back();
+    }
+    std::string had;
+    bool set_up = false;
+    {
+        std::ifstream f(Narrow(ready));
+        set_up = bool(std::getline(f, had)) && IsFile(game + L"\\default.xbe") &&
+                 (source.empty() || Trim(had) == Narrow(source));
+        had = Trim(had);
+    }
+    Say("progress 0 Looking at the game files");
+    if (set_up) {
+        DetectEdition();
+        Stamp st = ReadStamp();
+        if (st.valid && st.damaged.empty()) {
+            g_check.contents = FALSE;
+            g_check.finished = gamefiles_Check(game.c_str(), FALSE, &g_check.c);
+            if (g_check.finished && FilesWhole()) {
+                Say("progress 1 Already built");
+                CloseHandle(lock);
+                return 0;
+            }
+        }
+    } else if (source.empty()) {
+        Say("The game is not set up yet. Choose your copy of the game: its disc image (.iso or .xiso) or the folder "
+            "with the disc's files.");
+        CloseHandle(lock);
+        return 1;
+    }
+    DeleteFileW(ready.c_str());  // written again only once this run has finished
+    int code = 0;
+    if (!set_up) code = Bring(source);
+    bool whole = !code && CheckAll(set_up ? 0.0 : 0.8);
+    // an image: what the check found damaged written again from it, once
+    if (!code && !whole && g_check.finished && !source.empty() && IsFile(source)) {
+        gamefiles_RemoveDamaged(game.c_str(), &g_check.c);
+        code = Bring(source);
+        whole = !code && CheckAll(0.8);
+    }
+    if (!code && !whole) {
+        if (!g_check.finished) {
+            Say("The game files could not be checked: %s", Narrow(g_check.c.error).c_str());
+            code = 1;
+        } else {
+            std::string names;
+            for (int k = 0; k < g_check.c.listed && k < 5; k++)
+                names += std::string(k ? ", " : " ") + gamefiles_Name(g_check.c.index[k]) + " (" +
+                         KindName(g_check.c.kind[k]) + ")";
+            Say("%d of the game's files are missing or damaged:%s.", g_check.c.missing + g_check.c.wrong_size +
+                g_check.c.wrong_content, names.c_str());
+            if (!source.empty()) Say("wrong-input game Your copy has missing or damaged files. Dump the disc again.");
+            else Say("Choose your copy of the game again to set it up.");
+            code = source.empty() ? 1 : 2;
+        }
+    }
+    if (!code) {
+        std::ofstream f(Narrow(ready), std::ios::trunc);
+        f << (source.empty() ? had : Narrow(source)) << "\n";
+        Say("progress 1 Ready to play");
+    }
+    CloseHandle(lock);
+    return code;
+}
+
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
+    // RecompLauncher's arguments (recomplauncher.json), as --name=value or --name value: --data=<folder> (g_data),
+    // --prepare (the setup step above) and its --game=<copy>. Started without them, nothing below changes
+    bool prepare = false;
+    std::wstring copy;
+    {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        for (int i = 1; argv && i < argc; i++) {
+            std::wstring a = argv[i], data;
+            auto value = [&](const wchar_t* name, std::wstring& out) {
+                std::wstring n = name;
+                if (a == n && i + 1 < argc) out = argv[++i];
+                else if (a.rfind(n + L"=", 0) == 0) out = a.substr(n.size() + 1);
+                else return false;
+                return true;
+            };
+            if (a == L"--prepare") prepare = true;
+            else if (value(L"--game", copy)) {}
+            else if (value(L"--data", data) && !data.empty()) {
+                wchar_t full[MAX_PATH];
+                DWORD n = GetFullPathNameW(data.c_str(), MAX_PATH, full, nullptr);
+                g_data = n && n < MAX_PATH ? std::wstring(full, n) : data;
+                if (g_data.back() != L'\\' && g_data.back() != L'/') g_data += L'\\';
+            }
+        }
+        if (argv) LocalFree(argv);
+    }
+    if (prepare) return Prepare(copy);
+    // with --data RecompLauncher's Play started this: on to the game at once, as with the page turned off
+    const bool direct = !g_data.empty();
+    if (direct) CreateDirectoryW(g_data.c_str(), nullptr);
     // xboxrecomp: a game already running: say so and show it, no settings page (its changes would not apply)
     if (hpcos_GameRunning()) {
         hpcos_ReportAlreadyRunning();
         return 0;
     }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    MoveIntoBin();
+    if (!direct) MoveIntoBin();  // a folder from before bin\; a data folder never had one
     // xboxrecomp: a disc image to unpack first shows its progress page even with the settings page turned off
     bool unpacking = StartUnpack();
     // xboxrecomp: then the game files: read through when never checked whole under this list (a page with its
@@ -1121,9 +1399,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
             FinishCheck(&st);
         }
     }
-    // the page was turned off: straight to the game with the saved settings, unless Shift is held or a file is wrong
+    // the page was turned off (or --data): straight to the game with the saved settings, unless Shift is held or a file
+    // is wrong
     bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    if (!unpacking && !checking && !Load().show && FilesOk() && !shift && StartGame()) {
+    if (!unpacking && !checking && (!Load().show || direct) && FilesOk() && !shift && StartGame()) {
         CoUninitialize();
         return 0;
     }
@@ -1201,11 +1480,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
                 checking = false;
                 FinishCheck();
                 // the page was turned off: on to the game as before, when every file is whole
-                if (g_check.finished && FilesOk() && !s.show && !shift && StartGame()) started = true;
+                if (g_check.finished && FilesOk() && (!s.show || direct) && !shift && StartGame()) started = true;
             }
         } else if (FilesAction files = FilesAction::None; DrawPage(s, error, files)) {
             WCHAR image[MAX_PATH];
-            if (xiso_Find((ExeDir() + L"game").c_str(), image))  // stopped part-way: not playable yet
+            if (xiso_Find(GameDir().c_str(), image))  // stopped part-way: not playable yet
                 error = "The game files are not unpacked yet. Open the launcher again to carry on.";
             else if (StartGame()) started = true;
             else error = Narrow(GameExe()) + " could not be started (it must be in the bin folder beside the launcher).";
